@@ -6,11 +6,7 @@ interface TextOnlyViewProps {
   standaloneControlMode?: boolean;
 }
 
-/**
- * Pure-Text Popular Science Reading View:
- * Renders the exact same `fasting_science_content.json` used in the game,
- * ensuring 100% word-for-word content equivalence for future RCT control vs. game groups.
- */
+// Full reference article, available independently and from the pause and end menus.
 export const TextOnlyView: React.FC<TextOnlyViewProps> = ({
   onBackToGame,
   standaloneControlMode = false

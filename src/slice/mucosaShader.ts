@@ -18,7 +18,7 @@ export function upgradeToSubsurfaceMucosa(
   doubleSided = false
 ): THREE.MeshStandardMaterial {
   const upgraded = mat.clone();
-  upgraded.roughness = Math.max(0.32, mat.roughness || 0.38);
+  upgraded.roughness = Math.max(0.47, mat.roughness || 0.48);
   upgraded.metalness = 0.01;
   upgraded.side = doubleSided ? THREE.DoubleSide : THREE.FrontSide;
 

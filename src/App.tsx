@@ -1,58 +1,70 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, ChevronRight, RotateCcw, Volume2, VolumeX } from "lucide-react";
-import { FASTING_SCIENCE_CONTENT } from "./content/fastingScience";
-import { AnatomyMiniMap, RevisitTarget } from "./journey/AnatomyMiniMap";
-import {
-  ActiveRegion,
-  CoughDestination,
-  FastingJourneyWorld,
-  JourneyPhase,
-  WorldQTEState
-} from "./journey/FastingJourneyWorld";
+import { ArrowRight, BookOpen, Pause, Play, RotateCcw, Syringe, Volume2, VolumeX, X } from "lucide-react";
+import { AnatomyMiniMap } from "./journey/AnatomyMiniMap";
+import { ActiveRegion, FastingJourneyWorld, JourneyPhase, WorldQTEState } from "./journey/FastingJourneyWorld";
 import { JourneyAudioEngine } from "./journey/JourneyAudioEngine";
 import { TextOnlyView } from "./journey/TextOnlyView";
 
-function isCinematicPhase(phase: JourneyPhase): boolean {
-  return (
-    phase === "fork_entry" ||
-    phase === "first_swallow_glide" ||
-    phase === "mouth_drop_to_pharynx" ||
-    phase === "awake_lar" ||
-    phase === "awake_cough" ||
-    phase === "anesthesia_slip"
-  );
+const prologue = [
+  "手术快开始了。",
+  "护士叮嘱过他，现在不能再吃东西。",
+  "可他看了看盘子里的吐司……",
+  "「就吃一小口，应该没关系吧？」",
+  "而你，就是这一口。"
+];
+const regions: Record<ActiveRegion, string> = {
+  plate:"餐盘", mouth:"口腔", stomach:"胃", esophagus:"食管", pharynx:"咽喉", trachea:"气管", bronchus:"支气管"
+};
+
+function caption(phase: JourneyPhase, region: ActiveRegion, attempts: number) {
+  switch (phase) {
+    case "fork_entry": return "你是手术前被吃下的那一口吐司。";
+    case "first_swallow_glide": return "吞咽把你送进食管，一路来到胃里。";
+    case "mouth_drop_to_pharynx": return "又回到咽喉了。";
+    case "awake_roam":
+      switch (region) {
+        case "mouth": return attempts === 2 ? "呛咳把你送回了口腔。再试一次，或按 E 进入全麻。" : "走到小舌头下方，看看里面有什么。";
+        case "stomach": return attempts === 1 ? "气道关上了。你被挡住，又被吞回了胃里。" : "沿着光点，逆着吞咽的方向探索。";
+        case "esophagus": return "顺着食管回到咽喉。";
+        case "pharynx": return attempts === 2 ? "还想再试一次吗？" : "前方是气道入口。靠近看看。";
+        default: return "";
+      }
+    case "anesthesia_roam":
+      if (region === "esophagus") return "胃液带着食物沿食管往回涌。这就是反流。";
+      if (region === "pharynx") return "又到了同一个路口。";
+      return "这一次，胃和食管交界处的肌肉松弛了。";
+    case "anesthesia_slip": return "全麻让保护反应减弱。这次，你没有被咳出去。";
+    default: return "";
+  }
 }
 
-export const App: React.FC = () => {
-  const urlParams = useMemo(() => new URLSearchParams(window.location.search), []);
-  const standaloneTextControl =
-    urlParams.get("mode") === "text" || urlParams.get("mode") === "text-only";
-
+const App: React.FC = () => {
   const audio = useMemo(() => new JourneyAudioEngine(), []);
-
-  const [viewMode, setViewMode] = useState<"game" | "text">(
-    standaloneTextControl ? "text" : "game"
-  );
+  const [ready, setReady] = useState(false);
+  const loaded = useCallback(() => setReady(true), []);
   const [phase, setPhase] = useState<JourneyPhase>("title_plate");
   const [region, setRegion] = useState<ActiveRegion>("plate");
-  const [dotPos, setDotPos] = useState<[number, number]>([22, 22]);
-  const [teleportTarget, setTeleportTarget] = useState<{
-    nonce: number;
-    pos: [number, number, number];
-    yaw?: number;
-  } | null>(null);
-
-  const [pharynxVisited, setPharynxVisited] = useState(false);
-  const [coughExperienced, setCoughExperienced] = useState(false);
-  const [lastCoughOutcome, setLastCoughOutcome] = useState<CoughDestination | null>(null);
-  const [storyCompleted, setStoryCompleted] = useState(false);
-  const [maxUnlocked, setMaxUnlocked] = useState<number>(-1);
-
-  const [controlsMastered, setControlsMastered] = useState(false);
-  const [panelCollapsed, setPanelCollapsed] = useState(false);
-  const [pureCinema, setPureCinema] = useState(false);
-  const [muted, setMuted] = useState(false);
-  const [resetNonce, setResetNonce] = useState(0);
+  const [dotPos, setDotPos] = useState<[number, number]>([22,22]);
+  const [teleportTarget, teleport] = useState<{nonce:number; pos:[number,number,number]; yaw:number} | null>(null);
+  const [attempts, count] = useState(0);
+  const [resetNonce, reset] = useState(0);
+  const [muted, mute] = useState(false);
+  const [menu, showMenu] = useState(false);
+  const [reading, read] = useState(false);
+  const [intro, setIntro] = useState(0);
+  const [rewind, setRewind] = useState(false);
+  const [completed, complete] = useState(false);
+  const [mastered, master] = useState(false);
+  const [cinema, hide] = useState(false);
+  const landmark = useRef<HTMLDivElement>(null);
+  const speech = useRef<HTMLDivElement>(null);
+  const title = phase === "title_plate";
+  const outside = phase === "outside";
+  const ending = outside || phase === "bronchus_risk_end";
+  const full = ["anesthesia_roam","anesthesia_slip","trachea_roam","bronchus_risk_end"].includes(phase);
+  const unlock = attempts >= 2 && phase === "awake_roam";
+  const paused = menu || reading || rewind;
+  const hint = caption(phase,region,attempts);
 
   // World-anchored QTE ring state
   const [qteMeta, setQteMeta] = useState<{
@@ -65,46 +77,10 @@ export const App: React.FC = () => {
   const qteAnchorRef = useRef<HTMLDivElement | null>(null);
   const qteRingFillRef = useRef<SVGCircleElement | null>(null);
 
-  const readingScrollRef = useRef<HTMLDivElement | null>(null);
-  const latestSectionRef = useRef<HTMLElement | null>(null);
-
-  // Evolve unlocked science paragraphs cleanly based on lived milestones
-  useEffect(() => {
-    let target = -1;
-    if (storyCompleted || phase === "bronchus_risk_end") {
-      target = 5;
-    } else if (phase === "trachea_roam") {
-      target = 3;
-    } else if (coughExperienced) {
-      target = 2;
-    } else if (pharynxVisited) {
-      target = 1;
-    } else if (phase === "awake_roam" || phase === "first_swallow_glide") {
-      target = 0;
-    }
-    if (phase === "bronchus_risk_end") {
-      setStoryCompleted(true);
-    }
-    setMaxUnlocked((prev) => Math.max(prev, target));
-  }, [coughExperienced, pharynxVisited, phase, storyCompleted]);
-
-  useEffect(() => {
-    if (isCinematicPhase(phase) || panelCollapsed) return;
-    const timer = window.setTimeout(() => {
-      if (latestSectionRef.current && readingScrollRef.current) {
-        latestSectionRef.current.scrollIntoView({
-          behavior: "smooth",
-          block: maxUnlocked >= 5 ? "start" : "nearest"
-        });
-      }
-    }, 180);
-    return () => window.clearTimeout(timer);
-  }, [maxUnlocked, panelCollapsed, phase]);
-
   const handleQteUpdate = useCallback((next: WorldQTEState) => {
     if (qteAnchorRef.current && next.visible) {
       const cx = Math.min(0.84, Math.max(0.14, next.screenX));
-      const cy = Math.min(0.84, Math.max(0.16, next.screenY));
+      const cy = Math.min(0.67, Math.max(0.22, next.screenY - 0.19));
       qteAnchorRef.current.style.left = `${(cx * 100).toFixed(2)}%`;
       qteAnchorRef.current.style.top = `${(cy * 100).toFixed(2)}%`;
     }
@@ -126,227 +102,150 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  const handleFirstPharynxArrival = useCallback(() => {
-    setPharynxVisited(true);
-  }, []);
 
-  const handleCoughOutcome = useCallback((outcome: CoughDestination) => {
-    setCoughExperienced(true);
-    setLastCoughOutcome(outcome);
-  }, []);
+  function restart() {
+    audio.init();
+    setIntro(0);
+    showMenu(false);
+    setRewind(false);
+    hide(false);
+    master(false);
+    count(0);
+    teleport(null);
+    reset(n=>n+1);
+    setPhase("fork_entry");
+  }
 
-  const handleRegionChange = useCallback((nextRegion: ActiveRegion) => {
-    setRegion(nextRegion);
-    if (nextRegion === "pharynx") {
-      // Clear "coughed back to stomach/mouth" banner once player physically walks back into the Pharynx Hall!
-      setLastCoughOutcome((prev) => (prev === "pharynx_grip" ? prev : null));
+  function revisit(target: "start" | "awake" | "choice" | "reflux" | "slide") {
+    showMenu(false);
+    hide(false);
+    if (target === "start") {
+      count(0);
+      teleport(null);
+      setPhase("title_plate");
+      setIntro(0);
+      reset(n=>n+1);
+      return;
     }
-  }, []);
-
-  const startJourney = useCallback(() => {
-    audio.init();
-    setPhase("fork_entry");
-  }, [audio]);
-
-  const restartFullStory = useCallback(() => {
-    audio.init();
-    setStoryCompleted(false);
-    setPharynxVisited(false);
-    setCoughExperienced(false);
-    setLastCoughOutcome(null);
-    setMaxUnlocked(-1);
-    setControlsMastered(false);
-    setPanelCollapsed(false);
-    setResetNonce((n) => n + 1);
-    setPhase("fork_entry");
-  }, [audio]);
-
-  const handleTeleport = useCallback(
-    (target: RevisitTarget) => {
-      audio.init();
-      const nonce = Date.now();
-      if (target === "mouth") {
-        setPhase("awake_roam");
-        setTeleportTarget({ nonce, pos: [0.0, 6.72, 8.35], yaw: 0 });
-      } else if (target === "stomach") {
-        setPhase("awake_roam");
-        setTeleportTarget({ nonce, pos: [-0.35, -0.72, 17.6], yaw: 0 });
-      } else if (target === "pharynx_awake") {
-        setPhase("awake_roam");
-        setTeleportTarget({ nonce, pos: [-0.25, 0.45, 2.35], yaw: 0 });
-      } else if (target === "pharynx_anesth") {
-        setPhase("anesthesia_roam");
-        setTeleportTarget({ nonce, pos: [-0.25, 0.45, 2.35], yaw: 0 });
-      } else if (target === "trachea") {
-        setPhase("trachea_roam");
-        setTeleportTarget({ nonce, pos: [0.0, -5.85, -5.15], yaw: 0 });
-      }
-    },
-    [audio]
-  );
-
-  const toggleMute = useCallback(() => {
-    audio.init();
-    setMuted((prev) => {
-      const next = !prev;
-      audio.setMuted(next);
-      return next;
-    });
-  }, [audio]);
+    const pos: [number, number, number] = target === "choice" ? [0,6.71,7.25] :
+      target === "slide" ? [0,-2.18,-1.65] : [-0.35,-0.48,17.6];
+    teleport({nonce:Date.now(),pos,yaw:0});
+    count(target === "awake" ? 0 : 2);
+    setRegion(target === "choice" ? "mouth" : target === "slide" ? "trachea" : "stomach");
+    setPhase(target === "reflux" ? "anesthesia_roam" : target === "slide" ? "trachea_roam" : "awake_roam");
+  }
 
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (viewMode !== "game") return;
-      if (e.code === "KeyH") {
-        setPureCinema((v) => !v);
+    if (!intro) return;
+    const timeout = window.setTimeout(() => {
+      if (intro === prologue.length) restart();
+      else setIntro(intro+1);
+    }, 2550);
+    return () => clearTimeout(timeout);
+  },[intro]);
+
+  useEffect(() => {
+    if (!rewind) return;
+    const timeout = window.setTimeout(() => {
+      revisit("reflux");
+      setRewind(false);
+    }, 3100);
+    return () => clearTimeout(timeout);
+  }, [rewind]);
+
+  useEffect(() => {
+    audio.setMuted(muted || paused);
+  },[audio,muted,paused]);
+
+  useEffect(() => {
+    if (phase === "bronchus_risk_end") complete(true);
+    if (phase !== "awake_roam") hide(false);
+  },[phase]);
+
+  function startIntro() {
+    if (!ready) return;
+    audio.init();
+    setIntro(1);
+  }
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.repeat || e.altKey || e.metaKey || e.ctrlKey) return;
+      if (e.code === "Escape") {
+        if (reading) read(false);
+        else if (intro) restart();
+        else if (!title && !ending && !rewind) showMenu(v=>!v);
         return;
       }
-      if (phase === "title_plate" && (e.code === "Enter" || e.code === "Space")) {
-        e.preventDefault();
-        startJourney();
-      }
+      if (paused || ending) return;
+      if (e.target instanceof HTMLButtonElement && e.code === "Enter") return;
+      if (e.code === "Space") e.preventDefault();
+      if (title && (e.code === "Space" || e.code === "Enter")) intro ? restart() : startIntro();
+      if (e.code === "KeyE" && unlock) setRewind(true);
+      if (e.code === "KeyH" && phase === "awake_roam") hide(v=>!v);
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [phase, startJourney, viewMode]);
+    const visibility = () => {
+      if (document.hidden && !title && !ending && !rewind) showMenu(true);
+    };
+    window.addEventListener("keydown",key);
+    document.addEventListener("visibilitychange",visibility);
+    return () => {
+      window.removeEventListener("keydown",key);
+      document.removeEventListener("visibilitychange",visibility);
+    };
+  }, [title, ending, paused, ready, intro, unlock, phase, reading, rewind]);
 
-  if (viewMode === "text") {
-    return (
-      <TextOnlyView
-        standaloneControlMode={standaloneTextControl}
-        onBackToGame={() => setViewMode("game")}
-      />
-    );
-  }
+  const controls = <div className="choices">
+    {menu && <button className="primary" onClick={()=>showMenu(false)}><Play/>继续旅程</button>}
+    {outside && !menu && <button className="primary" onClick={restart}><RotateCcw/>再吃一口</button>}
+    {(outside || completed || attempts >= 2) && <button onClick={()=>revisit("choice")}>回到全麻前</button>}
+    {completed && <>
+      <button onClick={()=>revisit("reflux")}>重看反流</button>
+      <button onClick={()=>revisit("slide")}>气管下滑</button>
+    </>}
+    {(attempts > 0 || completed) && <button onClick={()=>revisit("awake")}>回到清醒时的胃</button>}
+    <button onClick={()=>revisit("start")}><RotateCcw/>回到开场</button>
+    <button onClick={()=>read(true)}><BookOpen/>完整科普</button>
+  </div>;
 
-  const isAnesthesiaState =
-    phase === "anesthesia_roam" ||
-    phase === "anesthesia_slip" ||
-    phase === "trachea_roam" ||
-    phase === "bronchus_risk_end";
-
-  const showInGameHud = phase !== "title_plate" && !pureCinema;
-  const showReadingColumn = showInGameHud && maxUnlocked >= 0;
-  const cinematicDim = isCinematicPhase(phase);
-  const visibleSections = FASTING_SCIENCE_CONTENT.sections.slice(0, Math.max(0, maxUnlocked));
-
-  // Context-aware single-sentence plain-Chinese guidance across the physically connected 4-chamber world
-  let promptText: string | null = null;
-  if (phase === "awake_roam") {
-    if (region === "mouth") {
-      promptText =
-        lastCoughOutcome === "mouth_cough"
-          ? "没抓稳，强劲的呛咳气流顺着上方洞口把你咳回了口腔！向前走过小舌头就能重新落回咽喉大厅"
-          : "你在口腔的舌头上。四处看看，向深处的小舌头拱门走去";
-    } else if (region === "stomach") {
-      promptText =
-        lastCoughOutcome === "stomach_clear"
-          ? "没抓稳，呛咳配合保护性吞咽把你顺着食管清回了胃里！向前顺着水平食管就能走回咽喉大厅"
-          : "人体处于卧躺状态。向前顺着水平的食管通道横着走出去，看看通向哪里";
-    } else if (region === "esophagus") {
-      promptText = "正在穿过水平的食管走廊——前方连通咽喉大厅，转身可随时走回胃里";
-    } else if (region === "pharynx") {
-      if (!coughExperienced) {
-        promptText = "进入了咽喉大厅（抬头可见通往口腔的洞口，身后食管连着胃）。向前靠近气道入口试试";
-      } else if (lastCoughOutcome === "pharynx_grip") {
-        promptText = "你抓稳了侧壁留在了咽喉大厅！（不抓稳会被咳回胃或口腔，可继续尝试或转身回胃看看）";
-      } else {
-        promptText = "回到了咽喉大厅。你可以继续体验清醒气道保护，或读完右侧说明后进入麻醉阶段";
-      }
-    }
-  } else if (phase === "anesthesia_roam") {
-    if (region === "stomach" || region === "esophagus") {
-      promptText = "身体已进入全身麻醉。顺着水平的食管走廊走向前方的咽喉大厅看看";
-    } else if (region === "mouth") {
-      promptText = "身体已进入全身麻醉。向前走过小舌头落入咽喉大厅看看";
-    } else {
-      promptText = "身体已进入全身麻醉。再次走向前方的气道入口看看";
-    }
-  } else if (phase === "trachea_roam") {
-    promptText = "这次没有呛咳阻拦，你滑进了气管。可回头看上方的声带，或顺着气管继续往前走";
-  } else if (phase === "bronchus_risk_end") {
-    promptText = "你已滑入右侧支气管（误吸风险发生）。可阅读右侧完整说明，或点击左上角小图重返各处自由走动";
-  }
-
-  return (
-    <div className="game-viewport">
-      <FastingJourneyWorld
-        phase={phase}
-        audio={audio}
-        resetNonce={resetNonce}
-        teleportTarget={teleportTarget}
-        onPhaseChange={setPhase}
-        onRegionChange={handleRegionChange}
-        onMiniMapUpdate={setDotPos}
-        onQteUpdate={handleQteUpdate}
-        onFirstPharynxArrival={handleFirstPharynxArrival}
-        onCoughOutcome={handleCoughOutcome}
-        onControlsMastered={() => setControlsMastered(true)}
-      />
-
-      {pureCinema ? (
-        <button
-          type="button"
-          className="pure-cinema-restore"
-          onClick={() => setPureCinema(false)}
-          title="恢复显示 (H)"
-          aria-label="恢复显示"
-        />
-      ) : (
-        <>
-          <div className="minimal-top-actions">
-            {phase !== "title_plate" && maxUnlocked >= 0 && (
-              <button
-                type="button"
-                className="ghost-icon-btn"
-                onClick={() => setPanelCollapsed((c) => !c)}
-                title={panelCollapsed ? "展开科普说明" : "收起科普说明"}
-              >
-                <BookOpen size={15} />
-                <span>{panelCollapsed ? "科普说明" : "收起文字"}</span>
-              </button>
-            )}
-            <button
-              type="button"
-              className="ghost-icon-btn icon-only"
-              onClick={toggleMute}
-              title={muted ? "开启声音" : "静音"}
-              aria-label={muted ? "开启声音" : "静音"}
-            >
-              {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
-            </button>
-          </div>
-
-          {phase === "title_plate" && (
-            <div className="title-overlay">
-              <div className="title-kicker">术前禁食医学科普互动游戏</div>
-              <h1 className="title-heading">术前那一口</h1>
-              <p className="title-premise">
-                你将化身盘子里这一小块手术前吃下的吐司，进入卧躺人体内部真实连通的器官空间，亲历<strong>清醒状态</strong>与<strong>全身麻醉</strong>下的两次咽喉相遇。
-              </p>
-              <div className="title-cta-row">
-                <button type="button" className="start-journey-btn" onClick={startJourney}>
-                  开始旅程
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Top-Left Horizontal Lying-Down Body Map with Pharynx Small Room Circle */}
-          {showInGameHud && phase !== "fork_entry" && (
-            <AnatomyMiniMap
-              dotPos={dotPos}
-              isAnesthesia={isAnesthesiaState}
-              isRiskEvent={phase === "bronchus_risk_end"}
-              canTeleport={storyCompleted}
-              onTeleport={handleTeleport}
-            />
-          )}
-
+  return <main className="game-viewport" data-cinema={cinema} data-phase={phase} data-region={region} data-attempts={attempts}>
+    <FastingJourneyWorld phase={phase} audio={audio} resetNonce={resetNonce} paused={paused}
+      attempts={attempts} onReady={loaded} landmark={landmark} speech={speech} teleportTarget={teleportTarget}
+      onPhaseChange={setPhase} onRegionChange={setRegion} onMiniMapUpdate={setDotPos}
+      onQteUpdate={handleQteUpdate} onCoughOutcome={dest=>count(dest === "stomach_clear" ? 1 : 2)}
+      onControlsMastered={()=>master(true)} />
+    <div className="film" />
+    <div className="landmark" hidden ref={landmark}/>
+    <div className="speech" hidden ref={speech} />
+    {!paused && !ending && !cinema && <div className="minimal-top-actions">
+      {!title && <button className="ghost-icon-btn" onClick={()=>showMenu(true)}><Pause size={16}/>暂停</button>}
+      <button className="ghost-icon-btn icon-only" aria-label={muted?"开启声音":"静音"}
+        onClick={()=>{audio.init(); mute(!muted);}}>{muted?<VolumeX size={18}/>:<Volume2 size={18}/>}</button>
+    </div>}
+    {title && !intro && <section className="cover">
+      <div className="eyebrow">一块吐司的体内旅程</div>
+      <h1>术前那一口</h1>
+      <p>「就吃一小口，应该没关系吧？」</p>
+      <button className="primary" onClick={startIntro} disabled={!ready}>{ready?"开始旅程":"正在准备场景"}<ArrowRight/></button>
+      <small>键盘移动　·　鼠标环视　·　建议开启声音</small>
+    </section>}
+    {intro > 0 && <section className={'prologue beat'+intro}>
+      <p key={intro}>{prologue[intro-1]}</p>
+      <button onClick={restart}>跳过开场 <ArrowRight/></button>
+    </section>}
+    {rewind && <div className="rewind"><span>时间回到吐司还在胃里的那一刻。</span><strong>这一次，全麻开始了。</strong></div>}
+    {!title && !ending && !paused && !cinema && <>
+      {phase !== "fork_entry" && <AnatomyMiniMap dotPos={dotPos} isAnesthesia={full} isRiskEvent={false} canTeleport={false}/>}
+      {hint && <div key={phase+region+attempts} className="subtitle" aria-live="polite">
+        {phase==="awake_roam" && <strong>{regions[region]}</strong>}{hint}
+      </div>}
+      {phase === "awake_roam" && !mastered && <div className="keys"><kbd>W A S D</kbd> 移动　 鼠标拖动环视　 空格跳跃</div>}
+      {unlock && <button className="induce" onClick={()=>setRewind(true)}><Syringe/>进入全身麻醉<kbd>E</kbd></button>}
+    </>}
           {/* World-Anchored Tactile QTE Halo */}
           <div
             ref={qteAnchorRef}
-            className={`world-qte-halo ${qteMeta.visible ? "is-visible" : ""} ${
+            className={`world-qte-halo ${qteMeta.visible && !paused ? "is-visible" : ""} ${
               qteMeta.softMode ? "is-soft" : "is-brace"
             }`}
           >
@@ -368,99 +267,26 @@ export const App: React.FC = () => {
             {qteMeta.prompt && <div className="qte-caption">{qteMeta.prompt}</div>}
           </div>
 
-          {/* Single-Sentence Action Prompt + Inline Anesthesia Trigger + Auto-Fading Controls */}
-          {showInGameHud && promptText && (
-            <div className={`bottom-guidance ${panelCollapsed ? "is-centered" : "with-panel"}`}>
-              <div className="guidance-line">
-                <span>{promptText}</span>
-                {phase === "awake_roam" && coughExperienced && (
-                  <button
-                    type="button"
-                    className="inline-continue-btn"
-                    onClick={() => {
-                      audio.init();
-                      setPhase("anesthesia_roam");
-                    }}
-                  >
-                    <span>进入全身麻醉阶段</span>
-                    <ChevronRight size={14} />
-                  </button>
-                )}
-              </div>
 
-              <div className={`controls-fade-line ${controlsMastered ? "is-faded" : ""}`}>
-                WASD 移动 · 空格 跳跃 · 拖动画面 观察
-              </div>
-            </div>
-          )}
-
-          {/* Right Clean Floating Science Reading Column */}
-          {showReadingColumn && !panelCollapsed && (
-            <aside
-              className={`science-reading-float ${cinematicDim ? "is-dimmed" : ""}`}
-              aria-label="医学科普说明"
-            >
-              <div className="science-scroll-inner" ref={readingScrollRef}>
-                <div className="science-doc-title">{FASTING_SCIENCE_CONTENT.title}</div>
-
-                <section
-                  className={`science-block ${maxUnlocked === 0 ? "is-current" : "is-past"}`}
-                  ref={maxUnlocked === 0 ? latestSectionRef : null}
-                >
-                  <h3>{FASTING_SCIENCE_CONTENT.intro.heading}</h3>
-                  {FASTING_SCIENCE_CONTENT.intro.paragraphs.map((p, idx) => (
-                    <p key={idx}>{p}</p>
-                  ))}
-                </section>
-
-                {visibleSections.map((sec, sIdx) => {
-                  const isLatest =
-                    sIdx === visibleSections.length - 1 ||
-                    (maxUnlocked === 5 && sec.order >= 4);
-                  const attachScrollRef =
-                    (maxUnlocked < 5 && sIdx === visibleSections.length - 1) ||
-                    (maxUnlocked === 5 && sec.order === 4);
-
-                  return (
-                    <section
-                      key={sec.id}
-                      className={`science-block ${isLatest ? "is-current" : "is-past"}`}
-                      ref={attachScrollRef ? latestSectionRef : null}
-                    >
-                      <h3>{sec.heading}</h3>
-                      {sec.paragraphs.map((p, idx) => (
-                        <p key={idx}>{p}</p>
-                      ))}
-                    </section>
-                  );
-                })}
-
-                {maxUnlocked >= 5 && (
-                  <div className="science-end-footer">
-                    <p className="science-boundary">{FASTING_SCIENCE_CONTENT.boundaryNote}</p>
-                    <div className="science-end-links">
-                      <button type="button" className="quiet-action-btn" onClick={restartFullStory}>
-                        <RotateCcw size={13} />
-                        <span>重新体验</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="quiet-action-btn"
-                        onClick={() => setViewMode("text")}
-                      >
-                        <BookOpen size={13} />
-                        <span>纯文字阅读版</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </aside>
-          )}
-        </>
-      )}
-    </div>
-  );
+    {(ending || menu) && <section className={'finale '+(menu?'pause':outside?'escaped':'risk')}>
+      <div className="summary">
+        <div className="eyebrow">{menu?"术前那一口":outside?"旅程结束 · 清醒":"旅程结束 · 全身麻醉"}</div>
+        <h2>{menu?"旅程暂停":outside?"你被咳出了体外。":"这一口，进了气道。"}</h2>
+        {menu ? <p>WASD 移动，拖动鼠标环视。空格跳跃，出现圆环时按住空格抓紧。自由探索时按 H 隐藏或恢复提示，按 Esc 继续。</p> :
+          outside ? <p>呛咳把你带出了口腔。如果这时身体已进入全麻，同一个路口会发生什么？</p> :
+          <><p>胃里的东西沿食管回到咽喉，叫作<strong>反流</strong>。这一次，气道保护减弱，吐司越过声带进入气管，发生了<strong>误吸</strong>。</p>
+            <p>食物可能堵塞气道，胃液也可能损伤肺组织。全麻时并不一定会发生误吸。</p>
+            <p>请遵守医护团队的术前饮食指导。若未按要求禁食禁饮，请如实告知吃喝的时间、种类和分量。</p></>}
+        {controls}
+        {!menu && <small className="note">吐司的动作与遇到的顺序为游戏演示，实际情况因人而异。</small>}
+      </div>
+    </section>}
+    {reading && <div className="reader"><button className="close" aria-label="返回" onClick={()=>read(false)}><X/></button>
+      <TextOnlyView onBackToGame={()=>read(false)}/></div>}
+  </main>;
 };
 
-export default App;
+const standalone = new URLSearchParams(location.search).get("mode");
+export default function Entry() {
+  return standalone === "text" || standalone === "text-only" ? <TextOnlyView standaloneControlMode/> : <App/>;
+}

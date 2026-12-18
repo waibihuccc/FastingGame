@@ -41,7 +41,7 @@ export function worldToMiniMapSvg(x: number, y: number, z: number, isPlate: bool
 
   // 2. Subglottic Trachea & Main Bronchi (below vocal cords Y < -1.0 and Z < -0.4)
   if (y < -1.0 && z < -0.4) {
-    const t = Math.max(0, Math.min(1, (-z - 0.5) / 14.0));
+    const t = Math.max(0, Math.min(1, (-z - 0.5) / 20.2));
     const branchOffset = x > 0.6 ? 4 : x < -0.6 ? -4 : 0;
     const sx = 70 + t * 56;
     const sy = 60 + t * 24 + branchOffset * 0.5;

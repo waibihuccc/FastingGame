@@ -92,88 +92,6 @@ body,
   color: #ffffff;
 }
 
-.pure-cinema-restore {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  background: transparent;
-  border: none;
-  cursor: pointer;
-}
-
-/* ============================================================================
-   2. Opening Title Overlay (Dinner Plate & Little Toast)
-   ============================================================================ */
-.title-overlay {
-  position: fixed;
-  left: 56px;
-  bottom: 58px;
-  z-index: 25;
-  max-width: 470px;
-  pointer-events: auto;
-  animation: gentleRise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.title-kicker {
-  font-size: 12.5px;
-  letter-spacing: 0.12em;
-  color: rgba(253, 224, 171, 0.82);
-  margin-bottom: 10px;
-}
-
-.title-heading {
-  margin: 0 0 14px;
-  font-size: clamp(34px, 4.4vw, 48px);
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  line-height: 1.15;
-  color: #fffaf3;
-  text-shadow: 0 6px 28px rgba(10, 4, 6, 0.65);
-}
-
-.title-premise {
-  margin: 0 0 26px;
-  font-size: 15.5px;
-  line-height: 1.72;
-  color: rgba(252, 240, 232, 0.88);
-  text-shadow: 0 2px 16px rgba(10, 4, 6, 0.72);
-}
-
-.title-premise strong {
-  color: #fde68a;
-  font-weight: 600;
-}
-
-.title-cta-row {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-.start-journey-btn {
-  padding: 12px 30px;
-  border-radius: 999px;
-  border: 1px solid rgba(254, 240, 199, 0.45);
-  background: linear-gradient(135deg, rgba(234, 138, 53, 0.92), rgba(194, 92, 34, 0.92));
-  box-shadow: 0 10px 28px rgba(15, 5, 6, 0.48);
-  color: #fffdf9;
-  font-family: inherit;
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  cursor: pointer;
-  transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
-}
-
-.start-journey-btn:hover {
-  transform: translateY(-1.5px);
-  filter: brightness(1.07);
-  box-shadow: 0 14px 34px rgba(15, 5, 6, 0.6);
-}
-
-/* ============================================================================
-   3. Top-Left Ultra-Clean Translucent Body Map
-   ============================================================================ */
 .mini-map-float {
   position: fixed;
   top: 18px;
@@ -324,213 +242,6 @@ body,
   box-shadow: 0 0 8px var(--anesth-indigo);
 }
 
-/* ============================================================================
-   4. Right Clean Editorial Science Reading Column (Zero LMS boxes or badges)
-   ============================================================================ */
-.science-reading-float {
-  position: fixed;
-  top: 64px;
-  right: 22px;
-  bottom: 26px;
-  width: min(336px, 31vw);
-  z-index: 18;
-  display: flex;
-  flex-direction: column;
-  border-radius: 20px;
-  background: linear-gradient(
-    180deg,
-    rgba(17, 10, 15, 0.62) 0%,
-    rgba(14, 9, 14, 0.72) 100%
-  );
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  pointer-events: auto;
-  user-select: text;
-  transition: opacity 0.45s ease, transform 0.45s ease;
-}
-
-/* During short 3D transitions/cough action, softly dim reading column so 3D world owns attention */
-.science-reading-float.is-dimmed {
-  opacity: 0.16;
-  pointer-events: none;
-}
-
-.science-scroll-inner {
-  padding: 22px 22px 26px;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
-}
-
-.science-scroll-inner::-webkit-scrollbar {
-  width: 4px;
-}
-
-.science-scroll-inner::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.18);
-  border-radius: 4px;
-}
-
-.science-doc-title {
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  color: rgba(253, 224, 171, 0.78);
-  margin-bottom: 16px;
-}
-
-.science-block {
-  margin-bottom: 22px;
-  transition: opacity 0.35s ease;
-  animation: gentleRise 0.55s ease both;
-}
-
-.science-block.is-past {
-  opacity: 0.62;
-}
-
-.science-block.is-past:hover {
-  opacity: 0.94;
-}
-
-.science-block.is-current {
-  opacity: 1;
-}
-
-.science-block h3 {
-  margin: 0 0 8px;
-  font-size: 15.5px;
-  font-weight: 600;
-  line-height: 1.4;
-  color: #fff8f0;
-}
-
-.science-block p {
-  margin: 0 0 10px;
-  font-size: 13.8px;
-  line-height: 1.74;
-  color: rgba(248, 238, 232, 0.88);
-}
-
-.science-block p:last-child {
-  margin-bottom: 0;
-}
-
-.science-end-footer {
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.science-boundary {
-  margin: 0 0 14px;
-  font-size: 12px;
-  line-height: 1.65;
-  color: rgba(232, 218, 212, 0.62);
-}
-
-.science-end-links {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.quiet-action-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 13px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  background: rgba(255, 255, 255, 0.06);
-  color: rgba(255, 248, 242, 0.9);
-  font-family: inherit;
-  font-size: 12.5px;
-  cursor: pointer;
-  transition: background 0.2s ease, border-color 0.2s ease;
-}
-
-.quiet-action-btn:hover {
-  background: rgba(255, 255, 255, 0.14);
-  border-color: rgba(255, 255, 255, 0.28);
-}
-
-/* ============================================================================
-   5. Bottom Single-Sentence Action Prompt & Auto-Fading Controls Whisper
-   ============================================================================ */
-.bottom-guidance {
-  position: fixed;
-  bottom: 24px;
-  left: 24px;
-  right: 24px;
-  z-index: 19;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 7px;
-  pointer-events: none;
-  transition: padding-right 0.35s ease;
-}
-
-.bottom-guidance.with-panel {
-  padding-right: min(350px, 32vw);
-}
-
-.guidance-line {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  max-width: 680px;
-  text-align: center;
-  font-size: 15px;
-  font-weight: 500;
-  line-height: 1.55;
-  color: rgba(255, 250, 245, 0.95);
-  text-shadow: 0 2px 14px rgba(8, 3, 6, 0.9), 0 0 28px rgba(8, 3, 6, 0.72);
-}
-
-.inline-continue-btn {
-  pointer-events: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 5px 13px;
-  border-radius: 999px;
-  border: 1px solid rgba(253, 224, 171, 0.42);
-  background: rgba(34, 20, 16, 0.66);
-  backdrop-filter: blur(8px);
-  color: #fde68a;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.2s ease, transform 0.2s ease;
-}
-
-.inline-continue-btn:hover {
-  background: rgba(62, 34, 22, 0.85);
-  transform: translateX(2px);
-}
-
-.controls-fade-line {
-  font-size: 12.5px;
-  letter-spacing: 0.04em;
-  color: rgba(240, 228, 220, 0.58);
-  text-shadow: 0 1px 10px rgba(8, 3, 6, 0.85);
-  opacity: 1;
-  transition: opacity 1.1s ease;
-}
-
-.controls-fade-line.is-faded {
-  opacity: 0;
-}
-
-/* ============================================================================
-   6. World-Anchored Non-Punishing QTE Halo
-   ============================================================================ */
 .world-qte-halo {
   position: fixed;
   z-index: 22;
@@ -718,21 +429,127 @@ body,
   }
 }
 
-@media (max-width: 900px) {
-  .science-reading-float {
-    top: auto;
-    left: 14px;
-    right: 14px;
-    bottom: 72px;
-    width: auto;
-    max-height: 36vh;
-  }
-  .bottom-guidance.with-panel {
-    padding-right: 0;
-  }
-  .title-overlay {
-    left: 24px;
-    right: 24px;
-    bottom: 36px;
-  }
+:root {
+  --oat: #E8DCC7;
+  --wheat: #D4B895;
+  --clay: #B08B6E;
+  --ochre: #C08E3A;
+  --serif: "Songti SC","STSong","SimSun",serif;
+}
+button {font:inherit; color:inherit; border:0; cursor:pointer; background:transparent}
+button:focus-visible {outline: 3px solid var(--wheat); outline-offset: 5px}
+button:disabled {cursor:wait; opacity:.6}
+.film {
+  position:absolute; inset:0; pointer-events:none;
+  background:linear-gradient(180deg,rgba(23,10,8,.28),transparent 22%,transparent 62%,rgba(20,8,8,.55));
+}
+.film:after {
+  content:""; position:absolute; inset:0; opacity:.026;
+  background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' width='160' height='160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.83' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+[data-phase=title_plate] .film {background:linear-gradient(90deg,#180e0aec,rgba(25,12,8,.62) 35%,transparent 68%),linear-gradient(transparent 65%,#1408089e)}
+.cover {position:absolute; left:8vw; top:48%; transform:translateY(-50%); color:var(--oat)}
+.eyebrow {font-weight:600; color:var(--wheat); letter-spacing:.23em; font-size:clamp(14px,1.16vw,20px); display:flex; align-items:center; gap:16px}
+.eyebrow:before {content:""; height:2px; width:42px; background:var(--ochre)}
+.cover h1,.summary h2 {font:700 clamp(54px,7vw,132px)/1.15 var(--serif); margin:.28em 0; letter-spacing:.025em}
+.cover p {font:500 clamp(18px,1.65vw,30px)/1.55 var(--serif); margin:0 0 2.3em -.42em}
+.cover small {display:block; margin-top:24px; font-size:14px; color:var(--wheat)}
+.primary,.choices button,.induce,.prologue button,.close {
+  display:inline-flex; align-items:center; justify-content:center; gap:12px; padding:13px 22px; border-radius:28px;
+  color:var(--oat); border:1px solid #d4b89566; transition:background .3s,transform .3s; font-weight:550;
+}
+.primary,.choices .primary {background:var(--oat); color:#3a2016}
+.cover .primary {font-size:19px; padding:16px 30px; gap:36px; letter-spacing:.08em}
+.primary:hover,.choices button:hover,.prologue button:hover,.close:hover {background:var(--wheat);color:#351b15;transform:translateY(-2px)}
+button svg {width:20px; height:20px}
+.ghost-icon-btn {height:40px;font-size:15px}
+.ghost-icon-btn.icon-only {width:40px}
+.prologue,.rewind,.finale,.reader {position:fixed; inset:0; z-index:25; color:var(--oat); display:grid; place-items:center}
+.prologue,.rewind {background:#160d0b; transition:background 1.3s; font:600 clamp(24px,3vw,48px)/1.65 var(--serif); text-align:center;padding:5vw}
+.prologue p {animation:appear 2.55s both}
+.prologue button {position:absolute; right:4vw;bottom:5vh;font:16px var(--font-sans)}
+.beat3 {background:#160d0bbd}
+.beat4,.beat5 {background:linear-gradient(90deg,#160d0bcc,transparent);justify-items:start;text-align:left;}
+.beat4 p,.beat5 p {max-width:47vw; margin-left:3vw}
+.rewind {align-content:center;gap:14px; animation:fade .5s both}
+.rewind span {font:400 clamp(18px,1.7vw,26px) var(--font-sans);color:var(--wheat)}
+.rewind strong {animation:fade .8s .85s both}
+.subtitle,.keys,.speech {position:absolute;z-index:12;pointer-events:none; text-align:center; font-weight:550}
+.subtitle {
+  bottom:15%; left:50%; transform:translateX(-50%); width:max-content; max-width:76vw;
+  font-size:clamp(20px,1.85vw,32px); line-height:1.5; color:#fff4df; letter-spacing:.025em;
+  text-shadow:0 2px 4px #1e0808,0 2px 12px #160905,0 0 26px #180604;
+  animation:captionIn 5.8s both; text-wrap:balance;
+}
+.subtitle strong {font:700 1.22em var(--serif);display:block;color:#ffe2af;letter-spacing:.14em;margin-bottom:.12em}
+.keys {bottom:5%;width:100%;font-size:clamp(14px,1.2vw,20px);text-shadow:0 2px 5px #190807}
+kbd {font:600 .88em var(--font-sans);border:1px solid currentColor;padding:3px 8px;border-radius:7px}
+.induce {
+  position:absolute;right:4vw;bottom:31%;background:#29213ce6; border-color:#d9d4ffb3;
+  color:#fff9ed; padding:16px 22px; font-size:clamp(17px,1.45vw,24px); animation:glow 3s infinite ease-in-out;
+}
+.induce:hover {background:#4e4365;transform:translateY(-2px)}
+.speech {transform:translate(-50%,-100%);padding:12px 18px;color:#452515;background:var(--oat);border-radius:20px;font-size:clamp(15px,1.25vw,22px);white-space:nowrap;box-shadow:0 6px 20px #32181133}
+.speech:after {content:"";position:absolute;bottom:-9px;left:48%;border:10px solid transparent;border-bottom:0;border-top-color:var(--oat)}
+.qte-key-label {font-size:16px}
+.qte-caption {font-size:clamp(17px,1.5vw,26px); background:#271513d9;padding:7px 16px;border-radius:18px}
+.qte-track {fill:#271513b8}
+.finale {background:radial-gradient(ellipse at 55% 30%,#39201ad9,#160d0bf7); overflow:auto; padding:6vh 7vw;z-index:35}
+.finale:not(.pause) {animation:fade 1.45s 1.55s both}
+.finale.risk {background:radial-gradient(ellipse at 55% 30%,#272130e0,#120c10fa)}
+.summary {max-width:830px; width:100%}
+.summary h2 {font-size:clamp(36px,4.65vw,76px);margin:.42em 0}
+.summary p {line-height:1.82; font-size:clamp(17px,1.32vw,23px);color:#e6dacb;margin:.65em 0}
+.summary strong {color:#ffd293}
+.choices {display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}
+.choices button {font-size:16px;padding:12px 18px}
+.reader {z-index:45;background:var(--oat);display:block;user-select:text}
+.close {position:fixed;right:3%; top:3%;background:#40251e;padding:12px}
+@keyframes appear {0%,100%{opacity:0} 20%,80%{opacity:1}}
+@keyframes captionIn {0%,100%{opacity:0} 8%,85%{opacity:1}}
+@keyframes fade {from{opacity:0;visibility:hidden}to{opacity:1;visibility:visible}}
+@keyframes glow {50%{box-shadow:0 0 28px #b5b1fb66}}
+@media (max-width:850px) {
+  .mini-map-float {width:152px;left:10px;top:10px}
+  .cover {left:5vw}
+  .cover h1 {font-size:8.5vw}
+  .cover small {font-size:12px}
+  .induce {padding:12px;gap:6px;bottom:37%;right:2vw}
+  .subtitle {font-size:18px}
+  .speech {white-space:normal;max-width:48vw}
+}
+@media (orientation:portrait) {
+  .cover {top:8%;transform:none}
+  .cover h1 {font-size:14vw}
+  .cover p {margin-bottom:1em}
+  .beat4 p,.beat5 p {max-width:90vw}
+  .subtitle {bottom:16%}
+  .induce {bottom:6%;right:50%;transform:translateX(50%);white-space:nowrap}
+  .keys {font-size:13px}
+}
+[data-phase=awake_roam] .subtitle {
+  bottom:auto;top:12%; max-width:min(60vw,850px);
+}
+.mini-map-float {background:rgba(23,10,11,.58)}
+[data-phase=awake_roam] .subtitle strong {font-size:1.35em}
+@media(max-width:750px) {
+  [data-phase=awake_roam] .subtitle {top:27%;max-width:88vw}
+  .mini-map-float {width:128px}
+}
+
+.landmark {
+  position:absolute; transform:translate(-50%,calc(-100% - 25px)); font-size:18px;
+  color:var(--oat);background:rgba(42,21,12,.76);padding:7px 16px;
+  border-radius:18px;pointer-events:none;animation:fade .5s both;
+}
+.landmark:after {content:"";position:absolute;left:50%;top:100%;width:1px;height:25px;background:var(--wheat)}
+[data-cinema=true] :is(.landmark,.speech) {display:none}
+.note {display:block;margin-top:22px;color:var(--wheat);font-size:14px}
+@media(max-height:580px) {
+  .summary {padding:12px 0}
+  .cover {top:49%}
+  .cover p {margin-bottom:1em}
+  .cover h1 {font-size:clamp(34px,6vw,60px)}
+  .cover small {margin-top:12px}
+  .cover .primary {padding:10px 20px}
 }
