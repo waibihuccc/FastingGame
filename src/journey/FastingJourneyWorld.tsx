@@ -14,7 +14,7 @@ export type JourneyPhase =
   | "fork_entry"
   | "first_swallow_glide"
   | "mouth_drop_to_pharynx"
-  | "outside"
+  | "reflux_pool"
   | "awake_roam"
   | "awake_lar"
   | "awake_cough"
@@ -23,9 +23,14 @@ export type JourneyPhase =
   | "trachea_roam"
   | "bronchus_risk_end";
 
+export function isAnesthesiaPhase(phase: JourneyPhase) {
+  return phase === "anesthesia_roam" || phase === "reflux_pool" ||
+    phase === "anesthesia_slip" || phase === "trachea_roam" || phase === "bronchus_risk_end";
+}
+
 export type ActiveRegion = "plate" | "mouth" | "pharynx" | "esophagus" | "stomach" | "trachea" | "bronchus";
 
-export type CoughDestination = "expelled" | "stomach_clear" | "mouth_cough";
+export type CoughDestination = "stomach_clear" | "mouth_cough";
 
 export interface WorldQTEState {
   visible: boolean;
@@ -45,6 +50,7 @@ export interface FastingJourneyWorldProps {
   onReady: () => void;
   speech: React.RefObject<HTMLDivElement>;
   landmark: React.RefObject<HTMLDivElement>;
+  breathCue: React.RefObject<HTMLDivElement>;
   teleportTarget: { nonce: number; pos: [number, number, number]; yaw?: number } | null;
   onPhaseChange: (next: JourneyPhase) => void;
   onRegionChange: (region: ActiveRegion) => void;
@@ -90,7 +96,7 @@ function createSoftMistTexture(): THREE.CanvasTexture {
 function JourneyScene({
   phase,
   audio,
-  paused, attempts, onReady, speech, landmark, resetNonce,
+  paused, attempts, onReady, speech, landmark, breathCue, resetNonce,
   teleportTarget,
   onPhaseChange,
   onRegionChange,
@@ -162,10 +168,13 @@ function JourneyScene({
   const slide = useRef(0);
   const flowTime = useRef(0);
   const peakSurge = useRef(false);
+  const breathPhase = useRef(0);
+  const airflow = useRef(0);
+  const stopAtChoice = useRef(false);
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
   useEffect(() => { onReady(); }, [onReady]);
-  const activeCoughDestRef = useRef<CoughDestination>("expelled");
+  const activeCoughDestRef = useRef<CoughDestination>("stomach_clear");
   const lastRegionRef = useRef<ActiveRegion>("plate");
   const miniMapThrottleRef = useRef(0);
 
@@ -273,7 +282,11 @@ function JourneyScene({
         const v = obj.geometry.attributes.position;
         for (let i=0; i<v.count; i++) {
           const d = 4 * THREE.MathUtils.smoothstep(-v.getY(i), 2.5, 12.6);
-          v.setXYZ(i, v.getX(i), v.getY(i)-d, v.getZ(i)-d);
+          // Lift the posterior lip slightly above the pooled liquid, leaving the folds untouched.
+          const lip = 0.32 * THREE.MathUtils.smoothstep(v.getZ(i),1.2,1.85)
+            * (1-THREE.MathUtils.smoothstep(Math.abs(v.getX(i)),0.4,1.5))
+            * THREE.MathUtils.smoothstep(v.getY(i),-0.15,0.25);
+          v.setXYZ(i, v.getX(i), v.getY(i)-d+lip, v.getZ(i)-d);
         }
         v.needsUpdate = true;
         obj.geometry.computeBoundingSphere();
@@ -360,7 +373,12 @@ function JourneyScene({
   // Restore the checkpoint pose before restarting its phase clock.
   useEffect(() => {
     if (!teleportTarget) return;
+    keysRef.current.clear();
     playerPos.current.set(...teleportTarget.pos);
+    if (phase === "awake_roam") {
+      anesthesiaBlend.current = 0;
+      shaderUniforms.uBioElectricPulse.value = 0;
+    }
     visitedStomachRef.current = teleportTarget.pos[1] < 4 || attempts >= 2;
     toastQuat.current.identity();
     toastDeform.current.setScalar(1);
@@ -379,6 +397,11 @@ function JourneyScene({
   useEffect(() => {
     phaseClock.current = 0;
     groundedRef.current = true;
+    if (phase === "reflux_pool") {
+      keysRef.current.clear();
+      yawRef.current = 0;
+      pitchRef.current = -0.53;
+    }
     if (phase === "trachea_roam") {
       slide.current = gripStrengthRef.current = 0;
       camPosSmooth.current.set(0.15, -0.53, -0.11);
@@ -430,12 +453,20 @@ function JourneyScene({
       audio.playForkLift();
       emitRegion("plate");
     } else {
-      setConnectedWorldVisible(phase !== "outside");
-      if (plateMeshRef.current) plateMeshRef.current.visible = phase === "outside";
+      setConnectedWorldVisible(true);
+      if (plateMeshRef.current) plateMeshRef.current.visible = false;
       if (forkMeshRef.current) forkMeshRef.current.visible = false;
 
-      // Give the newly unlocked choice time to register even when W was held through the cough.
-      if (phase === "awake_roam" && attempts === 2 && playerPos.current.y > 4.2) keysRef.current.clear();
+      if (phase === "awake_roam") {
+        // Stop at the overlook instead of against the food-pipe wall. A fresh W continues the challenge.
+        stopAtChoice.current = attempts >= 2;
+        if (stopAtChoice.current && playerPos.current.y < 4.2 && playerPos.current.z <= 2.65) {
+          keysRef.current.clear();
+          stopAtChoice.current = false;
+          pitchRef.current = -0.22;
+          emitRegion("pharynx");
+        }
+      }
       if (phase === "first_swallow_glide") {
         trajectoryStart.current.copy(playerPos.current);
         audio.playSwallowWave();
@@ -449,13 +480,15 @@ function JourneyScene({
         audio.playLarSnapAndRumble();
       } else if (phase === "awake_cough") {
         trajectoryStart.current.copy(playerPos.current);
-        activeCoughDestRef.current = attempts === 0 ? "stomach_clear" : attempts === 1 ? "mouth_cough" : "expelled";
+        activeCoughDestRef.current = attempts % 2 === 0 ? "stomach_clear" : "mouth_cough";
       } else if (phase === "anesthesia_roam") {
         // The alternative scenario starts at the gastric checkpoint.
         if (anesthesiaBlend.current < 0.2) {
           audio.playAnesthesiaDusk();
         }
       } else if (phase === "anesthesia_slip") {
+        trajectoryStart.current.copy(playerPos.current);
+        audio.playToastHop(true);
         gripStrengthRef.current = 0;
         gripPressedInWindow.current = false;
 
@@ -514,7 +547,7 @@ function JourneyScene({
     };
 
     const onPointerDown = () => {
-      if (pausedRef.current || phaseRef.current !== "awake_roam") return;
+      if (pausedRef.current || !["awake_roam","reflux_pool"].includes(phaseRef.current)) return;
       draggingRef.current = true;
       audio.init();
     };
@@ -526,6 +559,10 @@ function JourneyScene({
       yawRef.current -= e.movementX * 0.0042;
       pitchRef.current = THREE.MathUtils.clamp(pitchRef.current - e.movementY * 0.0036, -0.78, 1.08);
 
+      if (phaseRef.current === "reflux_pool") {
+        yawRef.current = THREE.MathUtils.clamp(yawRef.current, -0.58, 0.58);
+        pitchRef.current = THREE.MathUtils.clamp(pitchRef.current, -0.82, -0.27);
+      }
       jumpedOrLookedRef.current = true;
     };
 
@@ -570,11 +607,7 @@ function JourneyScene({
     shaderUniforms.uTime.value = t;
 
     // 1. Anesthesia Atmosphere & Lighting
-    const isAnesth =
-      cur === "anesthesia_roam" ||
-      cur === "anesthesia_slip" ||
-      cur === "trachea_roam" ||
-      cur === "bronchus_risk_end";
+    const isAnesth = isAnesthesiaPhase(cur);
 
     anesthesiaBlend.current = THREE.MathUtils.lerp(
       anesthesiaBlend.current,
@@ -584,7 +617,7 @@ function JourneyScene({
     const anesth = anesthesiaBlend.current;
     shaderUniforms.uAnesthesiaDesat.value = anesth;
 
-    const isPlate = cur === "outside" || cur === "title_plate" || (cur === "fork_entry" && elapsed < 1.4);
+    const isPlate = cur === "title_plate" || (cur === "fork_entry" && elapsed < 1.4);
     const awakeBg = isPlate ? new THREE.Color("#241512") : new THREE.Color("#18080b");
     const bgCol = awakeBg.lerp(new THREE.Color("#070c18"), anesth);
     scene.background = bgCol;
@@ -629,12 +662,16 @@ function JourneyScene({
         audio.playRefluxSurge(true);
         peakSurge.current = true;
       }
-    } else if (isAnesth) flowTime.current = 16;
+    } else if (isAnesth) flowTime.current = Math.min(16, flowTime.current + dt);
     else flowTime.current = 0;
 
     // 3. Organ Shape Keys
-    const breathWave = Math.sin(t * (2.05 - anesth * 0.95));
-    let targetBreathOpen = 0.24 + Math.max(0, breathWave) * 0.56;
+    // A single continuous respiratory cycle drives glottic aperture, airflow and sound.
+    // This induction vignette represents residual spontaneous ventilation, without paralysis.
+    breathPhase.current += dt * 2 * Math.PI / (4.1 + 0.85*anesth);
+    const breathWave = Math.sin(breathPhase.current);
+    const inspiration = (1 + breathWave) / 2;
+    let targetBreathOpen = 0.1 + inspiration * 0.90;
     let targetLarSeal = 0;
     let targetBulge = 0;
     let targetBlast = 0;
@@ -672,12 +709,23 @@ function JourneyScene({
       targetBreathOpen = 0;
     } else if (isAnesth) {
 
-      targetBreathOpen = 0.16 + breathWave * 0.03;
-      targetLarSeal = 0;
-      breathSoundAmp = 0.16;
+      targetBreathOpen = 0.14 + 0.42 * inspiration;
+      // A modest, incomplete adduction as the bolus approaches, not a fixed open airway.
+      targetLarSeal = cur === "anesthesia_slip" ? 0.22 * Math.exp(-Math.pow((elapsed-0.78)/0.36,2)) : 0;
+      breathSoundAmp = 0.44;
     }
 
-    audio.updateFrame(dt, breathWave, breathSoundAmp, anesth, isPlate || cur === "bronchus_risk_end");
+    const nearGlottis = playerPos.current.z < 5 && playerPos.current.y < 4.2;
+    if (breathCue.current) {
+      const cue = breathCue.current;
+      cue.style.setProperty("--expansion", String(0.18 + targetBreathOpen*0.82));
+      const label = breathWave >= 0 ? "吸气" : "呼气";
+      if (cue.dataset.direction !== label) cue.dataset.direction = label;
+    }
+    if (nearGlottis && trUpperLightRef.current) {
+      trUpperLightRef.current.intensity += 6 * targetBreathOpen;
+    }
+    audio.updateFrame(dt, breathWave, breathSoundAmp * (nearGlottis ? 1.35 : 0.55), anesth, isPlate || cur === "bronchus_risk_end");
 
     if (larynxMeshRef.current?.morphTargetInfluences) {
       const inf = larynxMeshRef.current.morphTargetInfluences;
@@ -686,7 +734,11 @@ function JourneyScene({
       const a = 1 - Math.exp(-dt * rate);
       if (d.Breath_Open !== undefined) inf[d.Breath_Open] = THREE.MathUtils.lerp(inf[d.Breath_Open], targetBreathOpen, a);
       if (d.LAR_Seal !== undefined) inf[d.LAR_Seal] = THREE.MathUtils.lerp(inf[d.LAR_Seal], targetLarSeal, a);
-      if (d.Cough_Bulge !== undefined) inf[d.Cough_Bulge] = THREE.MathUtils.lerp(inf[d.Cough_Bulge], targetBulge, a);
+      // Cough_Bulge already incorporates the seal in the Blender asset. Don't add it twice.
+      if (d.Cough_Bulge !== undefined) {
+        inf[d.Cough_Bulge] = THREE.MathUtils.lerp(inf[d.Cough_Bulge], Math.min(1,targetBulge), a);
+        if (d.LAR_Seal !== undefined) inf[d.LAR_Seal] = Math.min(inf[d.LAR_Seal], 1 - inf[d.Cough_Bulge]);
+      }
       if (d.Cough_Blast !== undefined) inf[d.Cough_Blast] = THREE.MathUtils.lerp(inf[d.Cough_Blast], targetBlast, a);
     }
 
@@ -975,8 +1027,8 @@ function JourneyScene({
       const surge = THREE.MathUtils.smoothstep(elapsed, 3.1, 4.7);
       const steer = Number(k.has("KeyD") || k.has("ArrowRight")) - Number(k.has("KeyA") || k.has("ArrowLeft"));
       const resist = Number(k.has("KeyS") || k.has("ArrowDown")) - Number(k.has("KeyW") || k.has("ArrowUp"));
-      const nearGate = THREE.MathUtils.smoothstep(pos.z, 1.3, 4);
-      pos.z = Math.max(1.28, pos.z - dt * surge * (2.45 - resist * 0.85));
+      const nearGate = THREE.MathUtils.smoothstep(pos.z, 2.23, 4);
+      pos.z = Math.max(2.23, pos.z - dt * surge * (2.45 - resist * 0.85) * (0.28 + 0.72*nearGate));
       pos.x = THREE.MathUtils.clamp(pos.x + dt * (steer * 1.4 - pos.x * 0.85), -0.75, 0.75) * Math.exp(-(1-nearGate)*dt*3);
       pos.y = surfaceHeight(pos.x, pos.z, elapsed, t) + 0.17;
       toastQuat.current.setFromEuler(new THREE.Euler(0.12 * Math.sin(t*4), steer * -0.4, Math.sin(t*3)*0.15));
@@ -985,7 +1037,19 @@ function JourneyScene({
       desiredCamPos.set(pos.x*0.62 - 0.65*reveal, pos.y + 0.96 + 0.5*reveal, pos.z + 2.05);
       desiredCamLook.set(0, pos.y + 0.04, pos.z - 1.12);
       desiredFov = 57;
-      if (pos.z <= 1.28) onPhaseChange("anesthesia_slip");
+      if (pos.z <= 2.23) onPhaseChange("reflux_pool");
+    } else if (cur === "reflux_pool") {
+      // A persistent supraglottic stop. Only a new Space press / button click can leave it.
+      const pos = playerPos.current;
+      pos.x = THREE.MathUtils.lerp(pos.x, -0.32 + 0.07*Math.sin(t*1.3), 1-Math.exp(-dt*3));
+      pos.z = 2.23 + 0.04*Math.sin(1.6*t);
+      pos.y = surfaceHeight(pos.x,pos.z,flowTime.current,t)+0.17;
+      toastQuat.current.setFromEuler(new THREE.Euler(-0.04,0.18,0.06*Math.sin(2*t)));
+      const yaw = yawRef.current;
+      desiredCamPos.set(Math.sin(yaw)*2.35, 2.88 - (pitchRef.current+0.53)*2, 0.72+2.45*Math.cos(yaw));
+      desiredCamLook.set(0,0.05,0.91);
+      desiredFov = 59;
+      camLerpRate = 4.5;
     } else if (cur === "awake_roam") {
       const inMouth = playerPos.current.y > 4.2;
 
@@ -1051,7 +1115,13 @@ function JourneyScene({
           pos.z = Math.min(21.7, pos.z);
         }
 
-        // Laryngeal Airway Inlet Trigger (Repeatable in Awake! Silent Aspiration in Anesthesia!)
+        if (stopAtChoice.current && pos.z <= 2.38) {
+          keysRef.current.clear();
+          playerVel.current.set(0,0,0);
+          pitchRef.current = -0.22;
+          stopAtChoice.current = false;
+        }
+        // Repeated approaches during the awake exploration.
         const crossedAirwayRim =
           craterRadial < 1.06 && playerPos.current.z < 1.68 && Math.abs(playerPos.current.x) < 1.38;
         if (crossedAirwayRim) {
@@ -1099,7 +1169,7 @@ function JourneyScene({
     } else if (cur === "awake_cough") {
       const destType = activeCoughDestRef.current;
       const holdDelay = gripPressedInWindow.current ? 0.34 : 0.05;
-      const totalDur = holdDelay + (destType === "expelled" ? 2.85 : destType === "mouth_cough" ? 2.15 : 2.35);
+      const totalDur = holdDelay + (destType === "mouth_cough" ? 2.15 : 2.35);
 
       if (elapsed < holdDelay) {
         toastDeform.current.set(1.24, 0.66, 1.34);
@@ -1129,8 +1199,7 @@ function JourneyScene({
           desiredCamPos.set(playerPos.current.x, playerPos.current.y + 1.05, playerPos.current.z + 2.25);
           desiredCamLook.set(0.0, playerPos.current.y + 0.30, playerPos.current.z - 3.0);
         } else {
-          const exiting = destType === "expelled";
-          const flight = Math.min(1, airT * (exiting ? 1.45 : 1));
+          const flight = airT;
           if (flight < 0.55) {
             const s = THREE.MathUtils.smoothstep(flight / 0.55, 0, 1);
             playerPos.current.set(
@@ -1146,23 +1215,9 @@ function JourneyScene({
               THREE.MathUtils.lerp(1.25, ORAL_Z + 0.45, s)
             );
           }
-          if (exiting && airT > 1 / 1.45) {
-            const v = THREE.MathUtils.smoothstep(airT, 1 / 1.45, 1);
-            playerPos.current.z += v * 6.6;
-            playerPos.current.y += Math.sin(v*Math.PI)*0.72 - v*0.37;
-            if (plateMeshRef.current) plateMeshRef.current.visible = true;
-          }
           toastQuat.current.setFromEuler(new THREE.Euler(airT * 8.5, airT * 4.0, airT * 3.0));
           desiredCamPos.set(0.0, playerPos.current.y + 0.95, playerPos.current.z + 2.15);
           desiredCamLook.copy(playerPos.current);
-          if (exiting && airT > 0.68) {
-            // Cut from the mouth to the plate before the tracking camera crosses the teeth.
-            for (const part of [oralVaultRef,oralGumsRef,oralTeethRef,oralTongueRef]) {
-              if (part.current) part.current.visible = false;
-            }
-            desiredCamPos.set(-1.15, 7.78, 15.8);
-            if (camPosSmooth.current.z < 12) camPosSmooth.current.copy(desiredCamPos);
-          }
         }
 
         if (airT > 0.90) {
@@ -1177,23 +1232,23 @@ function JourneyScene({
         yawRef.current = toastFacingYaw.current = 0;
         pitchRef.current = -0.12;
         onCoughOutcome(destType);
-        onPhaseChange(destType === "expelled" ? "outside" : "awake_roam");
+        emitRegion(destType === "mouth_cough" ? "mouth" : "stomach");
+        onPhaseChange("awake_roam");
       }
-    } else if (cur === "outside") {
-      desiredCamPos.set(-1.12, ORAL_Y + 0.52, ORAL_Z + 8.85);
-      desiredCamLook.copy(playerPos.current);
-      toastQuat.current.slerp(new THREE.Quaternion(), 1-Math.exp(-dt*6));
     } else if (cur === "anesthesia_slip") {
       const u = THREE.MathUtils.clamp(elapsed / 2.5, 0, 1);
       if (u < 0.65) {
         const s = u / 0.65;
+        const jump = Math.sin(Math.PI * s);
+        const start = trajectoryStart.current;
         playerPos.current.set(
-          THREE.MathUtils.lerp(playerPos.current.x, -0.06, 0.16),
-          THREE.MathUtils.lerp(0.34, -0.95, s * s),
-          THREE.MathUtils.lerp(1.30, -0.58, THREE.MathUtils.smoothstep(s, 0, 1))
+          THREE.MathUtils.lerp(start.x,0,s),
+          THREE.MathUtils.lerp(start.y,-0.95,s*s) + 0.76*jump,
+          THREE.MathUtils.lerp(start.z,-0.58,THREE.MathUtils.smoothstep(s,0,1))
         );
-        desiredCamPos.set(playerPos.current.x * 0.5, 2.25 - s * 1.35, 3.05 - s * 2.05);
-        desiredCamLook.set(0.0, -1.45 - s * 1.8, -1.35 - s * 1.9);
+        toastQuat.current.setFromEuler(new THREE.Euler(-0.36*jump,0.12*(1-s),0));
+        desiredCamPos.set(0, 2.88 - s*1.98, 3.17 - s*2.17);
+        desiredCamLook.set(0, 0.05-2.05*s, 0.91-2.54*s);
       } else {
         onQteUpdate({ visible: false, screenX: 0.5, screenY: 0.5, prompt: "", gripStrength: 0, softMode: true });
         const s = THREE.MathUtils.smoothstep((u - 0.65) / 0.35, 0, 1);
@@ -1292,6 +1347,14 @@ function JourneyScene({
       desiredCamLook.copy(anchor);
       desiredCamLook.y += Math.min(0.11,offset.length()*0.08);
       desiredFov = 56;
+      // Keep the inlet in view on approach; dragging the camera overrides this framing.
+      if (!inMouth && !draggingRef.current && Math.abs(yawRef.current) < 0.08 &&
+          playerPos.current.z < 4.05 && Math.abs(pitchRef.current+0.22)<0.12) {
+        const blend = 1-THREE.MathUtils.smoothstep(playerPos.current.z,2.25,4.05);
+        desiredCamPos.y += 0.8*blend;
+        desiredCamLook.z -= 1.25*blend;
+        desiredCamLook.y -= 0.26*blend;
+      }
       camLerpRate = 10;
     }
 
@@ -1315,15 +1378,16 @@ function JourneyScene({
 
     // 9. Particles
     if (breathWispsRef.current) {
-      const nearAirway = playerPos.current.z < 5.0 && playerPos.current.y < 4.2 && cur !== "title_plate";
+      const nearAirway = nearGlottis && !isPlate && cur !== "bronchus_risk_end";
       breathWispsRef.current.visible = nearAirway;
       if (nearAirway) {
-        const amp = isAnesth ? 0.18 : 1.0;
+        // Positive flow is inspiration, moving down through the vocal folds.
+        const amp = breathSoundAmp;
+        airflow.current -= dt*0.64*breathWave*amp;
         for (let i = 0; i < wispSeeds.length; i++) {
           const ws = wispSeeds[i];
-          const dir = breathWave >= 0 ? -1 : 1;
-          const travel = ((t * 0.36 * amp * dir + ws.offset) % 1 + 1) % 1;
-          const wy = -2.6 + travel * 2.25;
+          const travel = ((airflow.current + ws.offset) % 1 + 1) % 1;
+          const wy = -2.6 + travel * 4.4;
           const funnel = 0.26 + Math.abs(wy + 0.9) * 0.16;
           const wx = Math.cos(ws.angle + t * 0.6) * ws.rad * funnel * 1.4;
           const wz = -0.62 + (wy < -0.9 ? (wy + 0.9) * 0.88 : 0) + Math.sin(ws.angle + t * 0.6) * ws.rad * funnel * 1.4;
@@ -1331,8 +1395,8 @@ function JourneyScene({
           DUMMY.position.set(wx, wy, wz);
           DUMMY.quaternion.copy(camera.quaternion);
           const fade = Math.sin(travel * Math.PI) * Math.abs(breathWave) * amp;
-          const s = ws.size * 6.2 * fade;
-          DUMMY.scale.set(s, s * 1.6, 1);
+          const s = ws.size * 3.4 * Math.sqrt(fade);
+          DUMMY.scale.set(s, s * 2.6, 1);
           DUMMY.updateMatrix();
           breathWispsRef.current.setMatrixAt(i, DUMMY.matrix);
         }
@@ -1466,16 +1530,16 @@ function JourneyScene({
         braced={phase === "awake_cough" || phase === "anesthesia_slip" || phase === "trachea_roam"}/>
 
       <GastricFlow time={flowTime} player={playerPos} paused={paused} speech={speech}
-        visible={phase !== "title_plate" && phase !== "fork_entry" && phase !== "outside"}
+        visible={phase !== "title_plate" && phase !== "fork_entry"}
         talking={phase === "awake_roam" || phase === "anesthesia_roam"} />
 
-      <instancedMesh ref={breathWispsRef} args={[undefined, undefined, wispSeeds.length]}>
+      <instancedMesh ref={breathWispsRef} frustumCulled={false} args={[undefined, undefined, wispSeeds.length]}>
         <planeGeometry args={[1, 1]} />
         <meshBasicMaterial
           map={mistTex}
           color="#f1f5f9"
           transparent
-          opacity={0.14}
+          opacity={0.60}
           blending={THREE.AdditiveBlending}
           depthWrite={false}
         />

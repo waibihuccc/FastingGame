@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, BookOpen, Pause, Play, RotateCcw, Syringe, Volume2, VolumeX, X } from "lucide-react";
 import { AnatomyMiniMap } from "./journey/AnatomyMiniMap";
-import { ActiveRegion, FastingJourneyWorld, JourneyPhase, WorldQTEState } from "./journey/FastingJourneyWorld";
+import { ActiveRegion, FastingJourneyWorld, isAnesthesiaPhase, JourneyPhase, WorldQTEState } from "./journey/FastingJourneyWorld";
 import { JourneyAudioEngine } from "./journey/JourneyAudioEngine";
 import { TextOnlyView } from "./journey/TextOnlyView";
 
@@ -23,17 +23,17 @@ function caption(phase: JourneyPhase, region: ActiveRegion, attempts: number) {
     case "mouth_drop_to_pharynx": return "又回到咽喉了。";
     case "awake_roam":
       switch (region) {
-        case "mouth": return attempts === 2 ? "呛咳把你送回了口腔。再试一次，或按 E 进入全麻。" : "走到小舌头下方，看看里面有什么。";
-        case "stomach": return attempts === 1 ? "气道关上了。你被挡住，又被吞回了胃里。" : "沿着光点，逆着吞咽的方向探索。";
+        case "mouth": return attempts >= 2 ? "呛咳把你送回了口腔。走过小舌头，回到咽喉。" : "走到小舌头下方，看看里面有什么。";
+        case "stomach": return attempts % 2 === 1 ? "你被挡在气道外，又随吞咽回到了胃里。" : "沿着光点，逆着吞咽的方向探索。";
         case "esophagus": return "顺着食管回到咽喉。";
-        case "pharynx": return attempts === 2 ? "还想再试一次吗？" : "前方是气道入口。靠近看看。";
+        case "pharynx": return attempts >= 2 ? "向前再试一次，或进入全麻情境。" : "看声带随呼吸开合。向前靠近气道入口。";
         default: return "";
       }
     case "anesthesia_roam":
       if (region === "esophagus") return "胃液带着食物沿食管往回涌。这就是反流。";
       if (region === "pharynx") return "又到了同一个路口。";
-      return "这一次，胃和食管交界处的肌肉松弛了。";
-    case "anesthesia_slip": return "全麻让保护反应减弱。这次，你没有被咳出去。";
+      return "这一次，胃和食管之间的屏障变弱了。";
+    case "anesthesia_slip": return "这一次，气道保护没能挡住你。";
     default: return "";
   }
 }
@@ -56,13 +56,14 @@ const App: React.FC = () => {
   const [completed, complete] = useState(false);
   const [mastered, master] = useState(false);
   const [cinema, hide] = useState(false);
+  const breathCue = useRef<HTMLDivElement>(null);
   const landmark = useRef<HTMLDivElement>(null);
   const speech = useRef<HTMLDivElement>(null);
   const title = phase === "title_plate";
-  const outside = phase === "outside";
-  const ending = outside || phase === "bronchus_risk_end";
-  const full = ["anesthesia_roam","anesthesia_slip","trachea_roam","bronchus_risk_end"].includes(phase);
-  const unlock = attempts >= 2 && phase === "awake_roam";
+  const ending = phase === "bronchus_risk_end";
+  const pooled = phase === "reflux_pool";
+  const full = isAnesthesiaPhase(phase);
+  const unlock = attempts >= 2 && phase === "awake_roam" && region === "pharynx";
   const paused = menu || reading || rewind;
   const hint = caption(phase,region,attempts);
 
@@ -120,6 +121,7 @@ const App: React.FC = () => {
     showMenu(false);
     hide(false);
     if (target === "start") {
+      complete(false);
       count(0);
       teleport(null);
       setPhase("title_plate");
@@ -127,11 +129,11 @@ const App: React.FC = () => {
       reset(n=>n+1);
       return;
     }
-    const pos: [number, number, number] = target === "choice" ? [0,6.71,7.25] :
+    const pos: [number, number, number] = target === "choice" ? [-0.2,0.42,2.25] :
       target === "slide" ? [0,-2.18,-1.65] : [-0.35,-0.48,17.6];
     teleport({nonce:Date.now(),pos,yaw:0});
     count(target === "awake" ? 0 : 2);
-    setRegion(target === "choice" ? "mouth" : target === "slide" ? "trachea" : "stomach");
+    setRegion(target === "choice" ? "pharynx" : target === "slide" ? "trachea" : "stomach");
     setPhase(target === "reflux" ? "anesthesia_roam" : target === "slide" ? "trachea_roam" : "awake_roam");
   }
 
@@ -181,6 +183,7 @@ const App: React.FC = () => {
       if (e.target instanceof HTMLButtonElement && e.code === "Enter") return;
       if (e.code === "Space") e.preventDefault();
       if (title && (e.code === "Space" || e.code === "Enter")) intro ? restart() : startIntro();
+      if (pooled && e.code === "Space") setPhase("anesthesia_slip");
       if (e.code === "KeyE" && unlock) setRewind(true);
       if (e.code === "KeyH" && phase === "awake_roam") hide(v=>!v);
     };
@@ -193,12 +196,11 @@ const App: React.FC = () => {
       window.removeEventListener("keydown",key);
       document.removeEventListener("visibilitychange",visibility);
     };
-  }, [title, ending, paused, ready, intro, unlock, phase, reading, rewind]);
+  }, [title, ending, paused, ready, intro, unlock, phase, reading, rewind, pooled]);
 
   const controls = <div className="choices">
     {menu && <button className="primary" onClick={()=>showMenu(false)}><Play/>继续旅程</button>}
-    {outside && !menu && <button className="primary" onClick={restart}><RotateCcw/>再吃一口</button>}
-    {(outside || completed || attempts >= 2) && <button onClick={()=>revisit("choice")}>回到全麻前</button>}
+    {(unlock || full) && <button onClick={()=>revisit("choice")}>回到全麻前</button>}
     {completed && <>
       <button onClick={()=>revisit("reflux")}>重看反流</button>
       <button onClick={()=>revisit("slide")}>气管下滑</button>
@@ -210,9 +212,9 @@ const App: React.FC = () => {
 
   return <main className="game-viewport" data-cinema={cinema} data-phase={phase} data-region={region} data-attempts={attempts}>
     <FastingJourneyWorld phase={phase} audio={audio} resetNonce={resetNonce} paused={paused}
-      attempts={attempts} onReady={loaded} landmark={landmark} speech={speech} teleportTarget={teleportTarget}
+      attempts={attempts} onReady={loaded} breathCue={breathCue} landmark={landmark} speech={speech} teleportTarget={teleportTarget}
       onPhaseChange={setPhase} onRegionChange={setRegion} onMiniMapUpdate={setDotPos}
-      onQteUpdate={handleQteUpdate} onCoughOutcome={dest=>count(dest === "stomach_clear" ? 1 : 2)}
+      onQteUpdate={handleQteUpdate} onCoughOutcome={()=>count(n=>n+1)}
       onControlsMastered={()=>master(true)} />
     <div className="film" />
     <div className="landmark" hidden ref={landmark}/>
@@ -233,13 +235,20 @@ const App: React.FC = () => {
       <p key={intro}>{prologue[intro-1]}</p>
       <button onClick={restart}>跳过开场 <ArrowRight/></button>
     </section>}
-    {rewind && <div className="rewind"><span>时间回到吐司还在胃里的那一刻。</span><strong>这一次，全麻开始了。</strong></div>}
+    {rewind && <div className="rewind"><span>回到吐司还在胃里的那一刻。</span><strong>全麻开始，气道保护减弱。</strong></div>}
     {!title && !ending && !paused && !cinema && <>
-      {phase !== "fork_entry" && <AnatomyMiniMap dotPos={dotPos} isAnesthesia={full} isRiskEvent={false} canTeleport={false}/>}
+      {phase !== "fork_entry" && <AnatomyMiniMap dotPos={dotPos} isAnesthesia={full} isRiskEvent={phase === "trachea_roam"} canTeleport={false}/>}
       {hint && <div key={phase+region+attempts} className="subtitle" aria-live="polite">
         {phase==="awake_roam" && <strong>{regions[region]}</strong>}{hint}
       </div>}
-      {phase === "awake_roam" && !mastered && <div className="keys"><kbd>W A S D</kbd> 移动　 鼠标拖动环视　 空格跳跃</div>}
+      {phase === "awake_roam" && !mastered && !unlock && <div className="keys"><kbd>W A S D</kbd> 移动　 鼠标拖动环视　 空格跳跃</div>}
+      {(pooled || (phase === "awake_roam" && region === "pharynx")) &&
+        <div ref={breathCue} className="breath-cue" aria-label="声门随呼吸开合"><i/></div>}
+      {pooled && <div className="pool-choice">
+        <div role="status"><strong>已反流，尚未误吸</strong>
+          <span>胃内容物停在咽喉，还没有越过声带。</span></div>
+        <button onClick={()=>setPhase("anesthesia_slip")}><kbd>空格</kbd>跳入气道</button>
+      </div>}
       {unlock && <button className="induce" onClick={()=>setRewind(true)}><Syringe/>进入全身麻醉<kbd>E</kbd></button>}
     </>}
           {/* World-Anchored Tactile QTE Halo */}
@@ -268,17 +277,30 @@ const App: React.FC = () => {
           </div>
 
 
-    {(ending || menu) && <section className={'finale '+(menu?'pause':outside?'escaped':'risk')}>
+    {menu && <section className="finale pause">
       <div className="summary">
-        <div className="eyebrow">{menu?"术前那一口":outside?"旅程结束 · 清醒":"旅程结束 · 全身麻醉"}</div>
-        <h2>{menu?"旅程暂停":outside?"你被咳出了体外。":"这一口，进了气道。"}</h2>
-        {menu ? <p>WASD 移动，拖动鼠标环视。空格跳跃，出现圆环时按住空格抓紧。自由探索时按 H 隐藏或恢复提示，按 Esc 继续。</p> :
-          outside ? <p>呛咳把你带出了口腔。如果这时身体已进入全麻，同一个路口会发生什么？</p> :
-          <><p>胃里的东西沿食管回到咽喉，叫作<strong>反流</strong>。这一次，气道保护减弱，吐司越过声带进入气管，发生了<strong>误吸</strong>。</p>
-            <p>食物可能堵塞气道，胃液也可能损伤肺组织。全麻时并不一定会发生误吸。</p>
-            <p>请遵守医护团队的术前饮食指导。若未按要求禁食禁饮，请如实告知吃喝的时间、种类和分量。</p></>}
+        <div className="eyebrow">术前那一口</div>
+        <h2>旅程暂停</h2>
+        <p>{pooled ? "拖动鼠标观察声带。想看误吸如何发生时，按空格跳入气道。" :
+          "WASD 移动，拖动鼠标环视。空格跳跃，出现圆环时按住空格抓紧。自由探索时按 H 隐藏或恢复提示。"}</p>
         {controls}
-        {!menu && <small className="note">吐司的动作与遇到的顺序为游戏演示，实际情况因人而异。</small>}
+      </div>
+    </section>}
+    {ending && <section className="finale risk" aria-labelledby="lesson-title">
+      <div className="summary lesson">
+        <div className="eyebrow">术前那一口 · 旅程结束</div>
+        <h2 id="lesson-title">误吸发生在越过声带的那一刻</h2>
+        <dl>
+          <dt>误吸</dt><dd>刚才，吐司越过声带，进入了气管。食物可能堵塞气道，胃液也可能损伤肺组织。</dd>
+          <dt>反流</dt><dd>在那之前，胃里的东西沿食管回到咽喉。停在气道入口外时，已经发生反流，但还没有误吸。</dd>
+        </dl>
+        <p><strong>全麻时，吞咽和咳嗽等保护反应可能减弱。</strong>喉部肌肉仍可能收缩，反应随麻醉深度和用药而变。这里演示的是保留自主呼吸的一种情况，临床上麻醉团队会监测并按需支持呼吸。</p>
+        <p>遵守术前饮食指导有助于降低风险。若未按要求禁食禁饮，请如实告诉医护人员吃喝了什么、多少、什么时候。</p>
+        <div className="choices">
+          <button className="primary" onClick={()=>revisit("start")}>知道了！</button>
+          <button onClick={()=>{master(false); revisit("awake");}}><RotateCcw/>被吃进去再玩一次</button>
+        </div>
+        <small className="note">跳跃和抓握是游戏动作。现实中的误吸可能在没有明显呛咳时发生。</small>
       </div>
     </section>}
     {reading && <div className="reader"><button className="close" aria-label="返回" onClick={()=>read(false)}><X/></button>

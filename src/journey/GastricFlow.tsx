@@ -39,14 +39,17 @@ interface Props {
 export function GastricFlow({time, player, speech, paused, visible, talking}: Props) {
   const bits = useRef<THREE.InstancedMesh>(null);
   const geo = useMemo(() => {
-    const grid = new THREE.PlaneGeometry(2, 24.8, 36, 104);
+    const grid = new THREE.PlaneGeometry(2, 20.7, 48, 104);
     grid.rotateX(-Math.PI/2);
-    grid.translate(0,0,10.3);
+    grid.translate(0,0,12.35);
     const v = grid.attributes.position;
     for (let i=0; i<v.count; i++) {
       const z = v.getZ(i);
       const width = 1.52 + 2.28*smooth(z,12.4,16.5) + 2.38*(1-smooth(z,2.5,4.1));
-      v.setX(i, width*v.getX(i) + 0.88*smooth(z,18,22));
+      const x = width*v.getX(i) + 0.88*smooth(z,18,22);
+      v.setX(i, x);
+      // End the liquid mesh on the pharyngeal side. There is no liquid plane below the cords.
+      v.setZ(i, z - 0.9 * smooth(Math.abs(x),0.6,2.65) * (1-smooth(z,2,4)));
     }
     return grid;
   }, []);
@@ -65,19 +68,22 @@ export function GastricFlow({time, player, speech, paused, visible, talking}: Pr
     const v = geo.attributes.position;
     for (let i=0; i<v.count; i++) {
       const x = v.getX(i), z = v.getZ(i);
-      const drain = 1 - smooth(Math.hypot(x/1.25,(z+0.6)/1.65),0.4,1.12);
-      v.setY(i, surfaceHeight(x,z,u,t) - drain*3.7);
+      const bank = 2 - 0.9*smooth(Math.abs(x),0.6,2.65);
+      v.setY(i, surfaceHeight(x,z,u,t) - 0.18*(1-smooth(z,bank,bank+0.16)));
     }
     v.needsUpdate = true;
     geo.computeVertexNormals();
     seeds.forEach(({x,z,size,speed},i) => {
       const travel = i%4 === 3 ? 0 : Math.max(0,u-3.1-(i%5)*0.21) * speed;
-      const pz = z - travel;
-      const px = x*(1-0.72*smooth(travel,0,3)) + 0.09*Math.sin(t*1.65+i);
+      const bank = 2.25 + (i%7)*0.27;
+      const settle = smooth(travel,z-bank-1.6,z-bank);
+      const pz = Math.max(bank,z-travel) + settle*0.05*Math.sin(t+i);
+      const lane = (i%2 ? 1 : -1)*(0.76+0.19*(i%4));
+      const px = THREE.MathUtils.lerp(x*(1-0.72*smooth(travel,0,3)),lane,settle) + 0.08*Math.sin(t*1.65+i);
       const py = surfaceHeight(px,pz,u,t) + size*0.4;
       dummy.position.set(px,py,pz);
-      dummy.rotation.set(0.16*Math.sin(t+i)+travel*0.6,i*0.5,0.21*Math.sin(t*2+i));
-      const scale = size * smooth(pz,1.3,2.6);
+      dummy.rotation.set(0.16*Math.sin(t+i)+Math.min(z-bank,travel)*0.6,i*0.5,0.21*Math.sin(t*2+i));
+      const scale = size * (1 - settle*(i%3 === 0 ? 0 : 0.65));
       dummy.scale.set(scale*(i%5===2?1.7:1),scale*(i%5===1?0.56:1),scale);
       dummy.updateMatrix();
       bits.current!.setMatrixAt(i,dummy.matrix);
