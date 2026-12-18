@@ -1,0 +1,738 @@
+:root {
+  --font-sans: "PingFang SC", "Hiragino Sans GB", -apple-system, BlinkMacSystemFont, "Segoe UI",
+    "Microsoft YaHei", sans-serif;
+  --text-bright: rgba(255, 249, 244, 0.96);
+  --text-soft: rgba(244, 232, 224, 0.76);
+  --text-whisper: rgba(235, 220, 212, 0.54);
+  --toast-gold: #fbbf24;
+  --awake-coral: #fb923c;
+  --anesth-indigo: #818cf8;
+  --risk-amber: #f59e0b;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #14080a;
+  color: var(--text-bright);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.game-viewport {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  user-select: none;
+}
+
+.journey-canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+  cursor: grab;
+}
+
+.journey-canvas:active {
+  cursor: grabbing;
+}
+
+/* ============================================================================
+   1. Whisper-Quiet Top-Right Controls
+   ============================================================================ */
+.minimal-top-actions {
+  position: fixed;
+  top: 20px;
+  right: 24px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ghost-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(18, 10, 14, 0.36);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: rgba(255, 248, 242, 0.82);
+  font-family: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.ghost-icon-btn.icon-only {
+  width: 32px;
+  padding: 0;
+  justify-content: center;
+}
+
+.ghost-icon-btn:hover {
+  background: rgba(36, 20, 26, 0.62);
+  border-color: rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+}
+
+.pure-cinema-restore {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+/* ============================================================================
+   2. Opening Title Overlay (Dinner Plate & Little Toast)
+   ============================================================================ */
+.title-overlay {
+  position: fixed;
+  left: 56px;
+  bottom: 58px;
+  z-index: 25;
+  max-width: 470px;
+  pointer-events: auto;
+  animation: gentleRise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.title-kicker {
+  font-size: 12.5px;
+  letter-spacing: 0.12em;
+  color: rgba(253, 224, 171, 0.82);
+  margin-bottom: 10px;
+}
+
+.title-heading {
+  margin: 0 0 14px;
+  font-size: clamp(34px, 4.4vw, 48px);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1.15;
+  color: #fffaf3;
+  text-shadow: 0 6px 28px rgba(10, 4, 6, 0.65);
+}
+
+.title-premise {
+  margin: 0 0 26px;
+  font-size: 15.5px;
+  line-height: 1.72;
+  color: rgba(252, 240, 232, 0.88);
+  text-shadow: 0 2px 16px rgba(10, 4, 6, 0.72);
+}
+
+.title-premise strong {
+  color: #fde68a;
+  font-weight: 600;
+}
+
+.title-cta-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.start-journey-btn {
+  padding: 12px 30px;
+  border-radius: 999px;
+  border: 1px solid rgba(254, 240, 199, 0.45);
+  background: linear-gradient(135deg, rgba(234, 138, 53, 0.92), rgba(194, 92, 34, 0.92));
+  box-shadow: 0 10px 28px rgba(15, 5, 6, 0.48);
+  color: #fffdf9;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.start-journey-btn:hover {
+  transform: translateY(-1.5px);
+  filter: brightness(1.07);
+  box-shadow: 0 14px 34px rgba(15, 5, 6, 0.6);
+}
+
+/* ============================================================================
+   3. Top-Left Ultra-Clean Translucent Body Map
+   ============================================================================ */
+.mini-map-float {
+  position: fixed;
+  top: 18px;
+  left: 20px;
+  z-index: 20;
+  width: 196px;
+  padding: 8px 12px 10px;
+  border-radius: 18px;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(16, 10, 14, 0.50) 0%,
+    rgba(16, 10, 14, 0.18) 100%
+  );
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  pointer-events: none;
+  transition: opacity 0.35s ease;
+}
+
+.mini-map-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+.mm-body-silhouette {
+  fill: none;
+  stroke: rgba(255, 242, 235, 0.2);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+
+.mm-tract {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mm-digestive {
+  stroke: rgba(251, 164, 124, 0.56);
+  stroke-width: 3.4;
+}
+
+.mm-stomach {
+  fill: rgba(244, 134, 96, 0.26);
+  stroke: rgba(251, 164, 124, 0.56);
+  stroke-width: 1.4;
+}
+
+.mm-airway {
+  stroke: rgba(186, 224, 253, 0.62);
+  stroke-width: 3.1;
+  transition: stroke 0.35s ease;
+}
+
+.mm-airway.is-risk {
+  stroke: rgba(251, 191, 36, 0.85);
+}
+
+.mm-lung {
+  fill: rgba(147, 197, 253, 0.14);
+  stroke: rgba(186, 224, 253, 0.28);
+  stroke-width: 1.1;
+  transition: fill 0.35s ease, stroke 0.35s ease;
+}
+
+.mm-lung.is-risk {
+  fill: rgba(245, 158, 11, 0.25);
+  stroke: rgba(251, 191, 36, 0.68);
+}
+
+.mm-pharynx-room {
+  fill: rgba(253, 186, 140, 0.22);
+  stroke: rgba(255, 224, 194, 0.82);
+  stroke-width: 1.8;
+}
+
+.mini-map-float.is-anesth .mm-pharynx-room {
+  fill: rgba(147, 197, 253, 0.18);
+  stroke: rgba(191, 219, 254, 0.80);
+}
+
+.mm-label {
+  fill: rgba(255, 245, 238, 0.64);
+  font-size: 8.5px;
+  letter-spacing: 0.02em;
+}
+
+.mm-label-room {
+  fill: rgba(255, 242, 224, 0.90);
+  font-weight: 600;
+}
+
+.mm-teleport-targets {
+  pointer-events: auto;
+}
+
+.mm-teleport-targets circle {
+  fill: transparent;
+  cursor: pointer;
+}
+
+.mm-teleport-targets circle:hover {
+  fill: rgba(253, 230, 138, 0.18);
+}
+
+.mm-toast-marker {
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mm-toast-halo {
+  fill: rgba(251, 191, 36, 0.28);
+  animation: softPulse 2.1s ease-in-out infinite;
+}
+
+.mm-toast-marker.is-risk .mm-toast-halo {
+  fill: rgba(245, 158, 11, 0.42);
+}
+
+.mm-toast-core {
+  fill: #fde68a;
+  stroke: #d97706;
+  stroke-width: 1.2;
+}
+
+.mm-status-line {
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: rgba(255, 245, 238, 0.82);
+}
+
+.mm-status-dot {
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  background: var(--awake-coral);
+  box-shadow: 0 0 8px var(--awake-coral);
+  transition: background 0.5s ease, box-shadow 0.5s ease;
+}
+
+.mini-map-float.is-anesth .mm-status-dot {
+  background: var(--anesth-indigo);
+  box-shadow: 0 0 8px var(--anesth-indigo);
+}
+
+/* ============================================================================
+   4. Right Clean Editorial Science Reading Column (Zero LMS boxes or badges)
+   ============================================================================ */
+.science-reading-float {
+  position: fixed;
+  top: 64px;
+  right: 22px;
+  bottom: 26px;
+  width: min(336px, 31vw);
+  z-index: 18;
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  background: linear-gradient(
+    180deg,
+    rgba(17, 10, 15, 0.62) 0%,
+    rgba(14, 9, 14, 0.72) 100%
+  );
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  pointer-events: auto;
+  user-select: text;
+  transition: opacity 0.45s ease, transform 0.45s ease;
+}
+
+/* During short 3D transitions/cough action, softly dim reading column so 3D world owns attention */
+.science-reading-float.is-dimmed {
+  opacity: 0.16;
+  pointer-events: none;
+}
+
+.science-scroll-inner {
+  padding: 22px 22px 26px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+
+.science-scroll-inner::-webkit-scrollbar {
+  width: 4px;
+}
+
+.science-scroll-inner::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 4px;
+}
+
+.science-doc-title {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: rgba(253, 224, 171, 0.78);
+  margin-bottom: 16px;
+}
+
+.science-block {
+  margin-bottom: 22px;
+  transition: opacity 0.35s ease;
+  animation: gentleRise 0.55s ease both;
+}
+
+.science-block.is-past {
+  opacity: 0.62;
+}
+
+.science-block.is-past:hover {
+  opacity: 0.94;
+}
+
+.science-block.is-current {
+  opacity: 1;
+}
+
+.science-block h3 {
+  margin: 0 0 8px;
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #fff8f0;
+}
+
+.science-block p {
+  margin: 0 0 10px;
+  font-size: 13.8px;
+  line-height: 1.74;
+  color: rgba(248, 238, 232, 0.88);
+}
+
+.science-block p:last-child {
+  margin-bottom: 0;
+}
+
+.science-end-footer {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.science-boundary {
+  margin: 0 0 14px;
+  font-size: 12px;
+  line-height: 1.65;
+  color: rgba(232, 218, 212, 0.62);
+}
+
+.science-end-links {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.quiet-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 248, 242, 0.9);
+  font-family: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.quiet-action-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+/* ============================================================================
+   5. Bottom Single-Sentence Action Prompt & Auto-Fading Controls Whisper
+   ============================================================================ */
+.bottom-guidance {
+  position: fixed;
+  bottom: 24px;
+  left: 24px;
+  right: 24px;
+  z-index: 19;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  pointer-events: none;
+  transition: padding-right 0.35s ease;
+}
+
+.bottom-guidance.with-panel {
+  padding-right: min(350px, 32vw);
+}
+
+.guidance-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  max-width: 680px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.55;
+  color: rgba(255, 250, 245, 0.95);
+  text-shadow: 0 2px 14px rgba(8, 3, 6, 0.9), 0 0 28px rgba(8, 3, 6, 0.72);
+}
+
+.inline-continue-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(253, 224, 171, 0.42);
+  background: rgba(34, 20, 16, 0.66);
+  backdrop-filter: blur(8px);
+  color: #fde68a;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.inline-continue-btn:hover {
+  background: rgba(62, 34, 22, 0.85);
+  transform: translateX(2px);
+}
+
+.controls-fade-line {
+  font-size: 12.5px;
+  letter-spacing: 0.04em;
+  color: rgba(240, 228, 220, 0.58);
+  text-shadow: 0 1px 10px rgba(8, 3, 6, 0.85);
+  opacity: 1;
+  transition: opacity 1.1s ease;
+}
+
+.controls-fade-line.is-faded {
+  opacity: 0;
+}
+
+/* ============================================================================
+   6. World-Anchored Non-Punishing QTE Halo
+   ============================================================================ */
+.world-qte-halo {
+  position: fixed;
+  z-index: 22;
+  transform: translate(-50%, -50%) scale(0.88);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.world-qte-halo.is-visible {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.qte-ring-box {
+  position: relative;
+  width: 68px;
+  height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.qte-svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.qte-track {
+  fill: rgba(16, 10, 14, 0.42);
+  stroke: rgba(255, 255, 255, 0.28);
+  stroke-width: 2.5;
+}
+
+.qte-fill {
+  fill: none;
+  stroke: #fde68a;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.1s linear;
+}
+
+.world-qte-halo.is-soft .qte-fill {
+  stroke: #93c5fd;
+}
+
+.qte-key-label {
+  position: absolute;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: #fffdf8;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
+}
+
+.qte-caption {
+  font-size: 13px;
+  color: rgba(255, 249, 242, 0.92);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+  white-space: nowrap;
+}
+
+/* ============================================================================
+   7. Standalone Pure-Text Popular Science Reading Mode (?mode=text)
+   ============================================================================ */
+.plain-article-shell {
+  width: 100vw;
+  height: 100vh;
+  overflow-y: auto;
+  background: #faf7f2;
+  color: #262220;
+  user-select: text;
+}
+
+.plain-article-container {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 56px 28px 80px;
+}
+
+.plain-article-header {
+  margin-bottom: 36px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid rgba(38, 34, 32, 0.1);
+}
+
+.plain-article-kicker {
+  font-size: 12.5px;
+  letter-spacing: 0.1em;
+  color: #9a5b25;
+  margin-bottom: 8px;
+}
+
+.plain-article-title {
+  margin: 0 0 10px;
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #1c1817;
+}
+
+.plain-article-subtitle {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.65;
+  color: #5c534e;
+}
+
+.plain-article-section {
+  margin-bottom: 28px;
+}
+
+.plain-article-section h2 {
+  margin: 0 0 10px;
+  font-size: 19px;
+  font-weight: 600;
+  color: #1f1a18;
+}
+
+.plain-sec-num {
+  color: #b46322;
+  margin-right: 4px;
+}
+
+.plain-article-section p {
+  margin: 0 0 12px;
+  font-size: 15.5px;
+  line-height: 1.82;
+  color: #352f2c;
+}
+
+.plain-article-footer {
+  margin-top: 38px;
+  padding-top: 22px;
+  border-top: 1px solid rgba(38, 34, 32, 0.1);
+}
+
+.plain-boundary-note {
+  margin: 0 0 18px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #706660;
+}
+
+.quiet-link-btn {
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(38, 34, 32, 0.2);
+  background: #ffffff;
+  color: #262220;
+  font-family: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.quiet-link-btn:hover {
+  background: #f3ede4;
+}
+
+@keyframes gentleRise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes softPulse {
+  0%,
+  100% {
+    transform: scale(0.92);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scale(1.24);
+    opacity: 1;
+  }
+}
+
+@media (max-width: 900px) {
+  .science-reading-float {
+    top: auto;
+    left: 14px;
+    right: 14px;
+    bottom: 72px;
+    width: auto;
+    max-height: 36vh;
+  }
+  .bottom-guidance.with-panel {
+    padding-right: 0;
+  }
+  .title-overlay {
+    left: 24px;
+    right: 24px;
+    bottom: 36px;
+  }
+}
